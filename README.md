@@ -1,5 +1,9 @@
 # Antara
 
+**[Live demo on Vercel ↗](https://antara-vert.vercel.app)**
+
+> Demonstration only. Use synthetic data; do not enter real patient information. Demo authentication and storage are not suitable for clinical use.
+
 [![CI](https://github.com/ADII1205/antara/actions/workflows/ci.yml/badge.svg)](https://github.com/ADII1205/antara/actions/workflows/ci.yml)
 
 **The between-visit copilot.**
