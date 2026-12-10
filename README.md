@@ -370,34 +370,6 @@ Insurers and employers pay for avoided admissions; hospital systems pay for redu
 pharmacy chains pay for adherence. Start with the insurer's care-management team, where the ROI is
 a prevented hospitalisation, not a saved click.
 
----
-
-## Honest limitations
-
-- **Persistence is one JSON file.** Records survive a restart, but `.data/antara.json` is not a
-  database: no migrations, no row-level locking, no encryption at rest. `lib/db.ts` is the single
-  seam for Postgres/Supabase when this stops being a demo.
-- **Auth is demo-grade on purpose.** A signed httpOnly cookie and a printed passcode (`antara`), no
-  email verification, no password reset, no consent flow. The shape is right — user, role, linked
-  record — but do not put real patient data behind it without a real identity provider.
-- **The guide is grounded, not omniscient.** It answers from one record and a curated leaflet table.
-  It will say "I can answer from this record" rather than generalise, and it never changes a dose.
-- **The brand table is ~65 rows and curated, not exhaustive.** That is a feature for the pitch
-  (it is what makes the duplicate detection possible in India), and a limitation in production.
-- **OCR uses Tesseract from a CDN at runtime**, so it needs network and can be slow. That is why
-  every scanning path has a typed fallback: the demo must never depend on wifi.
-- **No vernacular audio yet.** Browser speech synthesis reads English in `en-IN`. Machine-translating
-  a medical instruction into Hindi without a native speaker check is worse than not doing it. Do it
-  properly: translate, review, cache, then speak.
-- **Share tokens have no expiry.** They persist with the record and stay read-only, but a link is
-  valid until the document is reset. The seam is `lib/share.ts`: add an expiry column and a revoke
-  action before this is exposed to real families.
-- **The eGFR projection is a straight line**, not a prognosis. It requires three readings, only
-  projects downward movement, and refuses to guess beyond five years. It is one evidence line, never
-  its own card.
-- **Cost figures are indicative monthly retail estimates**, rounded, and the panel says so. Never
-  present them as quotes, and never switch warfarin, levothyroxine or an antiepileptic on price
-  alone.
 
 ---
 
