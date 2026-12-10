@@ -180,7 +180,7 @@ export function Workspace({
       {demo && (
         <div className="demo-strip no-print">
           <span>
-            <strong>Demo record.</strong> Changes live in memory until the server restarts.
+            <strong>Demo record.</strong> Changes are saved on this machine and can be reset.
           </span>
           <Link href="/login">Sign in to keep your own record →</Link>
         </div>
