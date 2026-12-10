@@ -1,0 +1,22 @@
+# See https://help.github.com/articles/ignoring-files/
+node_modules/
+.next/
+out/
+build/
+dist/
+
+.env
+.env.local
+
+*.log
+npm-debug.log*
+
+.DS_Store
+Thumbs.db
+
+*.tsbuildinfo
+next-env.d.ts
+
+__pycache__/
+*.pyc
+.venv/
