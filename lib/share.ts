@@ -1,3 +1,6 @@
+import type { ShareRecord } from './types';
+import { readDb, writeDb } from './db';
+
 // ---------------------------------------------------------------------------
 // Share tokens.
 //
@@ -5,41 +8,32 @@
 // daughter in another city who wants the summary. A read-only link is the
 // smallest possible version of "caregiver mode".
 //
-// In-memory, like the rest of the store. The shape is what matters here.
+// Tokens now live in the same JSON document as the record, so a link sent on
+// Friday still opens on Monday.
 // ---------------------------------------------------------------------------
 
-export type ShareRecord = {
-  token: string;
-  patientId: string;
-  createdAt: string;
-};
-
-const KEY = '__antara_shares_v1';
-
-function store(): Map<string, ShareRecord> {
-  const g = globalThis as unknown as Record<string, Map<string, ShareRecord> | undefined>;
-  if (!g[KEY]) g[KEY] = new Map();
-  return g[KEY]!;
-}
+export type { ShareRecord };
 
 function newToken(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
 export function createShare(patientId: string): ShareRecord {
+  const d = readDb();
   // One active link per patient keeps the demo predictable.
-  for (const rec of store().values()) {
-    if (rec.patientId === patientId) return rec;
-  }
+  const existing = d.shares.find((rec) => rec.patientId === patientId);
+  if (existing) return existing;
+
   const rec: ShareRecord = {
     token: newToken(),
     patientId,
     createdAt: new Date().toISOString(),
   };
-  store().set(rec.token, rec);
+  d.shares.push(rec);
+  writeDb();
   return rec;
 }
 
 export function resolveShare(token: string): ShareRecord | null {
-  return store().get(token) ?? null;
+  return readDb().shares.find((rec) => rec.token === token) ?? null;
 }

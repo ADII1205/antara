@@ -69,6 +69,20 @@ function RiskCardItem({ card }: { card: RiskCard }) {
         </a>
         <code>{card.ruleId}</code>
       </div>
+
+      <button
+        type="button"
+        className="risk-ask no-print"
+        onClick={() =>
+          window.dispatchEvent(
+            new CustomEvent('antara:ask', {
+              detail: { question: `Why did this fire? ${card.title}` },
+            })
+          )
+        }
+      >
+        ✦ Ask Antara about this card
+      </button>
     </article>
   );
 }

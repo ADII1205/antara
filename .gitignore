@@ -8,6 +8,10 @@ dist/
 .env
 .env.local
 
+# Local persistence for the product layer. Created on first run; never commit
+# patient records or clinician notes.
+.data/
+
 *.log
 npm-debug.log*
 

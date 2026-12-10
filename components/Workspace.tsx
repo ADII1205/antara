@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { PatientBundle } from '@/lib/bundle';
-import type { DrugClass, SymptomCode } from '@/lib/types';
+import type { DrugClass, Role, SymptomCode } from '@/lib/types';
 import { RiskPanel } from './RiskPanel';
 import { Timeline } from './Timeline';
 import { MedicineRail } from './MedicineRail';
@@ -14,6 +14,7 @@ import { ImagingPanel } from './ImagingPanel';
 import { WhatIf } from './WhatIf';
 import { CostPanel } from './CostPanel';
 import { QuestionsSheet } from './QuestionsSheet';
+import { GuidePanel } from './GuidePanel';
 
 const DEMO_LINKS = [
   { id: 'meera', label: 'Meera' },
@@ -49,15 +50,27 @@ type Action =
   | { type: 'remove-symptom'; symptomId: string }
   | { type: 'reset' };
 
-export function Workspace({ initial }: { initial: PatientBundle }) {
+type Tab = 'today' | 'medicines' | 'reports' | 'more';
+
+export function Workspace({
+  initial,
+  user,
+  demo = false,
+}: {
+  initial: PatientBundle;
+  user?: { name: string; role: Role };
+  demo?: boolean;
+}) {
   const [bundle, setBundle] = useState<PatientBundle>(initial);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [share, setShare] = useState<{ path: string; copied: boolean } | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [tab, setTab] = useState<Tab>('today');
 
   const patientId = bundle.patient.id;
+  const embedded = !!user;
 
   async function act(body: Action) {
     setBusy(true);
@@ -119,34 +132,65 @@ export function Workspace({ initial }: { initial: PatientBundle }) {
     }
   }
 
+  function askGuide() {
+    window.dispatchEvent(new CustomEvent('antara:ask', { detail: {} }));
+  }
+
   const p = bundle.patient;
+  const todayCount = bundle.cards.filter((c) => c.urgency === 'now').length;
+
+  const tabs: { id: Tab; label: string; badge?: number }[] = [
+    { id: 'today', label: 'Today', badge: bundle.cards.length },
+    { id: 'medicines', label: 'Medicines', badge: p.medicines.length },
+    { id: 'reports', label: 'Reports', badge: p.labs.reduce((s, l) => s + l.entries.length, 0) },
+    { id: 'more', label: 'More' },
+  ];
 
   return (
-    <div className="shell">
-      <header className="topbar no-print">
-        <Link href="/" className="wordmark">
-          <span className="logo-dot" />
-          Antara
-        </Link>
-        <nav className="topnav">
-          {DEMO_LINKS.map((d) => (
-            <Link
-              key={d.id}
-              href={`/demo/${d.id}`}
-              className={d.id === patientId ? 'nav-on' : ''}
-            >
-              {d.label}
-            </Link>
-          ))}
-          <Link href="/eval" className="nav-eval">
-            Eval scorecard
+    <div className={embedded ? 'ws ws-embedded' : 'shell'}>
+      {!embedded && (
+        <header className="topbar no-print">
+          <Link href={demo ? '/' : `/p/${patientId}`} className="wordmark">
+            <span className="logo-dot" />
+            Antara
           </Link>
-        </nav>
-      </header>
+          <nav className="topnav">
+            {DEMO_LINKS.map((d) => (
+              <Link
+                key={d.id}
+                href={`/demo/${d.id}`}
+                className={d.id === patientId ? 'nav-on' : ''}
+              >
+                {d.label}
+              </Link>
+            ))}
+            <Link href="/clinic" className="nav-eval">
+              Clinic
+            </Link>
+            <Link href="/eval">Eval</Link>
+            {demo && (
+              <Link href="/login" className="nav-signin">
+                Sign in
+              </Link>
+            )}
+          </nav>
+        </header>
+      )}
+
+      {demo && (
+        <div className="demo-strip no-print">
+          <span>
+            <strong>Demo record.</strong> Changes live in memory until the server restarts.
+          </span>
+          <Link href="/login">Sign in to keep your own record →</Link>
+        </div>
+      )}
 
       <section className="story no-print">
         <div className="story-main">
-          <div className="story-kicker">between-visit copilot</div>
+          <div className="story-kicker">
+            {embedded ? 'your record · between visits' : 'between-visit copilot'}
+          </div>
           <h1>
             {p.name}
             <span className="story-vitals">
@@ -162,26 +206,52 @@ export function Workspace({ initial }: { initial: PatientBundle }) {
             {p.allergies.length > 0 && (
               <span className="chip chip-alert">Allergy: {p.allergies.join(', ')}</span>
             )}
+            {demo && <span className="chip chip-quiet">synthetic patient</span>}
           </div>
           <p className="story-narrative">{p.narrative}</p>
         </div>
         <div className="story-side">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={makeShare}
-            disabled={sharing}
-          >
-            {sharing ? 'Creating link…' : share ? 'Copy link again' : 'Share with family'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => act({ type: 'reset' })}
-            disabled={busy}
-          >
-            Reset patient
-          </button>
+          {todayCount > 0 && (
+            <span className="story-alert">
+              <strong>{todayCount}</strong> card{todayCount > 1 ? 's' : ''} marked today
+            </span>
+          )}
+          <div className="story-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={makeShare}
+              disabled={sharing}
+            >
+              {sharing ? 'Creating link…' : share ? 'Copy link again' : 'Share with family'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={askGuide}>
+              Ask Antara
+            </button>
+            {!embedded && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => act({ type: 'reset' })}
+                disabled={busy}
+              >
+                Reset patient
+              </button>
+            )}
+            {embedded && (
+              <details className="demo-tools">
+                <summary>Demo controls</summary>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => act({ type: 'reset' })}
+                  disabled={busy}
+                >
+                  Reset this record
+                </button>
+              </details>
+            )}
+          </div>
 
           {share && (
             <div className="share-box">
@@ -211,30 +281,56 @@ export function Workspace({ initial }: { initial: PatientBundle }) {
         </div>
       )}
 
-      <main className="grid no-print">
+      <div className="ws-tabs no-print" role="tablist" aria-label="Record sections">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`ws-tab ${tab === t.id ? 'ws-tab-on' : ''}`}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+            {typeof t.badge === 'number' && t.badge > 0 && <span>{t.badge}</span>}
+          </button>
+        ))}
+      </div>
+
+      <main className="grid no-print" data-tab={tab}>
         <aside className="rail">
-          <MedicineRail
-            patient={p}
-            busy={busy}
-            onAdd={(medicine) => act({ type: 'add-medicine', medicine })}
-            onRemove={(medicineId) => act({ type: 'remove-medicine', medicineId })}
-          />
-          <SymptomRail
-            patient={p}
-            busy={busy}
-            onAdd={(code, since) => act({ type: 'add-symptom', code, since })}
-            onRemove={(symptomId) => act({ type: 'remove-symptom', symptomId })}
-          />
-          <ReportRail busy={busy} onMerge={(text) => act({ type: 'merge-report', text })} />
+          <div className="ws-slot" data-active={tab === 'medicines'}>
+            <MedicineRail
+              patient={p}
+              busy={busy}
+              onAdd={(medicine) => act({ type: 'add-medicine', medicine })}
+              onRemove={(medicineId) => act({ type: 'remove-medicine', medicineId })}
+            />
+            <SymptomRail
+              patient={p}
+              busy={busy}
+              onAdd={(code, since) => act({ type: 'add-symptom', code, since })}
+              onRemove={(symptomId) => act({ type: 'remove-symptom', symptomId })}
+            />
+          </div>
+          <div className="ws-slot" data-active={tab === 'reports'}>
+            <ReportRail busy={busy} onMerge={(text) => act({ type: 'merge-report', text })} />
+          </div>
         </aside>
 
         <div className="stage">
-          <RiskPanel patient={p} cards={bundle.cards} onPrint={() => window.print()} />
-          <WhatIf patient={p} cards={bundle.cards} />
-          <Timeline labs={p.labs} />
-          <DietPanel diet={bundle.diet} />
-          <CostPanel cost={bundle.cost} />
-          <ImagingPanel results={bundle.imaging} />
+          <div className="ws-slot" data-active={tab === 'today'}>
+            <RiskPanel patient={p} cards={bundle.cards} onPrint={() => window.print()} />
+            <WhatIf patient={p} cards={bundle.cards} />
+          </div>
+          <div className="ws-slot" data-active={tab === 'reports'}>
+            <Timeline labs={p.labs} />
+          </div>
+          <div className="ws-slot" data-active={tab === 'more'}>
+            <DietPanel diet={bundle.diet} />
+            <CostPanel cost={bundle.cost} />
+            <ImagingPanel results={bundle.imaging} />
+          </div>
 
           <footer className="engine-foot">
             <span>
@@ -247,6 +343,12 @@ export function Workspace({ initial }: { initial: PatientBundle }) {
       </main>
 
       <QuestionsSheet patient={p} cards={bundle.cards} />
+
+      <GuidePanel
+        patientId={patientId}
+        patientName={p.name}
+        suggestions={bundle.cards.slice(0, 3).map((c) => c.title)}
+      />
     </div>
   );
 }

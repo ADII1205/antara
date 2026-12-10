@@ -9,6 +9,21 @@
 
 export type Sex = 'F' | 'M' | 'O';
 
+/** Who is holding the phone. Drives navigation and the default landing page. */
+export type Role = 'patient' | 'caregiver' | 'clinician';
+
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** The record this account opens by default. */
+  patientId?: string | null;
+  /** Whether the three-step welcome flow has been completed. */
+  onboarded: boolean;
+  createdAt: string;
+};
+
 export type LabCode =
   | 'hba1c'
   | 'fbs'
@@ -143,6 +158,18 @@ export type Patient = {
   symptoms: Symptom[];
   /** One paragraph the presenter can read aloud while the demo loads. */
   narrative: string;
+  /** Free-text prep note written by the clinician before a visit. */
+  clinicianNotes?: string;
+  /** ISO timestamp of the last "visit reviewed" action. */
+  lastReviewedAt?: string;
+  /** ISO timestamp the record was created in-product (as opposed to a fixture). */
+  createdAt?: string;
+};
+
+export type ShareRecord = {
+  token: string;
+  patientId: string;
+  createdAt: string;
 };
 
 // ---------------------------------------------------------------------------

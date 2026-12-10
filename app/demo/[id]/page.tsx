@@ -15,5 +15,5 @@ export default async function DemoPage({
   if (!patient) notFound();
 
   const bundle = await buildBundle(patient);
-  return <Workspace initial={bundle} />;
+  return <Workspace initial={bundle} demo />;
 }

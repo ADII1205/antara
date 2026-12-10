@@ -1,78 +1,121 @@
 import type {
+  Condition,
   LabEntry,
   LabSeries,
   LabCode,
   Medicine,
   Patient,
+  Role,
+  Sex,
   Symptom,
   SymptomCode,
+  User,
 } from './types';
 import { ckdEpi2021 } from './units';
 import type { ParsedLab } from './parseReport';
 import { DEMO_TODAY } from './clock';
 import { DEMO_PATIENTS } from '../data/demo/patients';
+import { readDb, resetDemoPatients, writeDb } from './db';
 
 // ---------------------------------------------------------------------------
-// In-memory store. Good enough for a demo and for the team to develop against.
+// Patient store.
 //
-// Deliberately not a database: a hackathon team should spend its hours on the
-// reasoning layer, not on migrations. Swap this file for Prisma/Supabase later;
-// the API routes are the seam.
-//
-// NOTE: the store lives on globalThis so that Next's dev-mode hot reload does
-// not wipe the patient you just added a medicine to.
+// The public API is unchanged from the in-memory version: API routes are the
+// seam. What changed underneath is that every mutation now persists to
+// `.data/antara.json`, so a medicine added in the browser is still there after
+// a restart. Swap this file for Prisma/Supabase later and the routes do not
+// move.
 // ---------------------------------------------------------------------------
-
-type Store = Map<string, Patient>;
-const KEY = '__antara_store_v1';
 
 export function loadDemoPatients(): Patient[] {
   return DEMO_PATIENTS;
 }
 
-function clone<T>(v: T): T {
-  return JSON.parse(JSON.stringify(v)) as T;
-}
-
-function db(): Store {
-  const g = globalThis as unknown as Record<string, Store | undefined>;
-  if (!g[KEY]) {
-    g[KEY] = new Map(loadDemoPatients().map((p) => [p.id, clone(p)]));
-  }
-  return g[KEY]!;
-}
-
 export function listPatients(): Patient[] {
-  return [...db().values()];
+  return readDb().patients;
 }
 
 export function getPatient(id: string): Patient | null {
-  return db().get(id) ?? null;
+  return readDb().patients.find((p) => p.id === id) ?? null;
 }
 
 export function resetPatient(id: string): Patient | null {
-  const original = loadDemoPatients().find((p) => p.id === id);
+  const original = DEMO_PATIENTS.find((p) => p.id === id);
   if (!original) return null;
-  db().set(id, clone(original));
-  return db().get(id)!;
+  const d = readDb();
+  const index = d.patients.findIndex((p) => p.id === id);
+  if (index === -1) return null;
+  d.patients[index] = JSON.parse(JSON.stringify(original)) as Patient;
+  writeDb();
+  return d.patients[index];
 }
 
 export function resetAll(): void {
-  const g = globalThis as unknown as Record<string, Store | undefined>;
-  g[KEY] = new Map(loadDemoPatients().map((p) => [p.id, clone(p)]));
+  resetDemoPatients();
 }
 
 export function nextId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-// --- Mutations -------------------------------------------------------------
+// --- Patients --------------------------------------------------------------
+
+export function createPatient(input: {
+  name: string;
+  age: number;
+  sex: Sex;
+  conditions: Condition[];
+  allergies?: string[];
+}): Patient {
+  const slug =
+    input.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 22) || 'person';
+  const patient: Patient = {
+    id: `${slug}-${Math.random().toString(36).slice(2, 7)}`,
+    name: input.name.trim(),
+    age: input.age,
+    sex: input.sex,
+    conditions: input.conditions,
+    allergies: input.allergies ?? [],
+    medicines: [],
+    labs: [],
+    imaging: [],
+    symptoms: [],
+    narrative:
+      'This record is new. Add a medicine strip, a lab report or a symptom and Antara will start joining the dots between them.',
+    createdAt: new Date().toISOString(),
+  };
+  readDb().patients.push(patient);
+  writeDb();
+  return patient;
+}
+
+export function saveClinicianNote(patientId: string, note: string): Patient | null {
+  const p = getPatient(patientId);
+  if (!p) return null;
+  p.clinicianNotes = note.trim();
+  writeDb();
+  return p;
+}
+
+export function markReviewed(patientId: string): Patient | null {
+  const p = getPatient(patientId);
+  if (!p) return null;
+  p.lastReviewedAt = new Date().toISOString();
+  writeDb();
+  return p;
+}
+
+// --- Medicines -------------------------------------------------------------
 
 export function addMedicine(
   patientId: string,
   input: Omit<Medicine, 'id' | 'source'> & { source?: Medicine['source'] }
 ): Medicine | null {
-  const p = db().get(patientId);
+  const p = getPatient(patientId);
   if (!p) return null;
   const med: Medicine = {
     ...input,
@@ -80,22 +123,27 @@ export function addMedicine(
     source: input.source ?? 'scan',
   };
   p.medicines.push(med);
+  writeDb();
   return med;
 }
 
 export function removeMedicine(patientId: string, medicineId: string): boolean {
-  const p = db().get(patientId);
+  const p = getPatient(patientId);
   if (!p) return false;
   const before = p.medicines.length;
   p.medicines = p.medicines.filter((m) => m.id !== medicineId);
-  return p.medicines.length !== before;
+  const changed = p.medicines.length !== before;
+  if (changed) writeDb();
+  return changed;
 }
+
+// --- Symptoms --------------------------------------------------------------
 
 export function addSymptom(
   patientId: string,
   input: { code: SymptomCode; since?: string; note?: string }
 ): Symptom | null {
-  const p = db().get(patientId);
+  const p = getPatient(patientId);
   if (!p) return null;
   p.symptoms = p.symptoms ?? [];
   // One entry per code keeps the clinical picture unambiguous; re-adding
@@ -108,16 +156,21 @@ export function addSymptom(
     note: input.note,
   };
   p.symptoms.push(symptom);
+  writeDb();
   return symptom;
 }
 
 export function removeSymptom(patientId: string, symptomId: string): boolean {
-  const p = db().get(patientId);
+  const p = getPatient(patientId);
   if (!p) return false;
   const before = (p.symptoms ?? []).length;
   p.symptoms = (p.symptoms ?? []).filter((s) => s.id !== symptomId);
-  return p.symptoms.length !== before;
+  const changed = p.symptoms.length !== before;
+  if (changed) writeDb();
+  return changed;
 }
+
+// --- Labs ------------------------------------------------------------------
 
 function ensureSeries(patient: Patient, code: LabCode): LabSeries {
   let s = patient.labs.find((l) => l.code === code);
@@ -141,7 +194,7 @@ export function mergeLabs(
   patientId: string,
   parsed: ParsedLab[]
 ): { added: LabCode[]; computedEgfr: boolean } {
-  const p = db().get(patientId);
+  const p = getPatient(patientId);
   if (!p) return { added: [], computedEgfr: false };
 
   const added: LabCode[] = [];
@@ -184,6 +237,7 @@ export function mergeLabs(
     }
   }
 
+  writeDb();
   return { added: [...new Set(added)], computedEgfr };
 }
 
@@ -192,4 +246,51 @@ export function latestEntry(patient: Patient, code: LabCode): LabEntry | null {
   if (!s || !s.entries.length) return null;
   const sorted = [...s.entries].sort((a, b) => a.date.localeCompare(b.date));
   return sorted[sorted.length - 1];
+}
+
+// --- Users -----------------------------------------------------------------
+
+export function listUsers(): User[] {
+  return readDb().users;
+}
+
+export function findUserById(id: string): User | null {
+  return readDb().users.find((u) => u.id === id) ?? null;
+}
+
+export function findUserByEmail(email: string): User | null {
+  const target = email.trim().toLowerCase();
+  return readDb().users.find((u) => u.email.toLowerCase() === target) ?? null;
+}
+
+export function createUser(input: {
+  name: string;
+  email: string;
+  role: Role;
+  patientId?: string | null;
+  onboarded?: boolean;
+}): User {
+  const user: User = {
+    id: nextId('u'),
+    name: input.name.trim() || input.email.split('@')[0],
+    email: input.email.trim().toLowerCase(),
+    role: input.role,
+    patientId: input.patientId ?? null,
+    onboarded: input.onboarded ?? false,
+    createdAt: new Date().toISOString(),
+  };
+  readDb().users.push(user);
+  writeDb();
+  return user;
+}
+
+export function updateUser(
+  id: string,
+  patch: Partial<Pick<User, 'name' | 'role' | 'patientId' | 'onboarded'>>
+): User | null {
+  const user = findUserById(id);
+  if (!user) return null;
+  Object.assign(user, patch);
+  writeDb();
+  return user;
 }

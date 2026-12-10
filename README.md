@@ -42,7 +42,12 @@ Production build:
 npm run build && npm start
 ```
 
-No environment variables are required. See `.env.example` for the two optional ones.
+No environment variables are required to run the demo. See `.env.example` for the optional ones:
+a session secret, a data directory, a secure-cookie flag, and the X-ray sidecar URL.
+
+**Demo sign-in.** Open `/login`. The printed passcode is `antara`, and five one-tap accounts are
+seeded: Meera, Ravi, Asha, a family caregiver, and a clinician. A brand-new email creates an account
+and runs the three-step onboarding.
 
 ---
 
@@ -60,10 +65,20 @@ No environment variables are required. See `.env.example` for the two optional o
 | `lib/cost.ts` | Branded vs generic monthly estimates, duplicate spend, substitution caveats. |
 | `lib/glossary.ts` | Plain-language explanation for every tracked lab marker. |
 | `lib/clock.ts` | Pinned demo date; months-since and interval maths for care gaps. |
-| `lib/share.ts` | Read-only caregiver links (in-memory, like the store). |
+| `lib/share.ts` | Read-only caregiver links, persisted with the record. |
 | `lib/imaging.ts` | Imaging adapter: demo cache, or a live model via `XRAY_SERVICE_URL`. |
 | `lib/eval.ts` | Precision/recall harness against declared expectations. |
-| `components/` | Workspace UI: triage, cards, timeline, scanner, symptoms, what-if, diet, cost, film, print. |
+| `lib/db.ts` | Single JSON document under `.data/`; atomic writes, memory fallback on read-only hosts. |
+| `lib/store.ts` | Patient/user mutations and lab merging over `lib/db.ts` — the obvious Prisma seam. |
+| `lib/auth.ts` | HMAC-signed httpOnly session cookie, `requireUser`, role-aware landing. |
+| `lib/clinic.ts` | Visit-queue derivation from the same urgency the patient sees. |
+| `lib/guide.ts` | Deterministic retrieval/template guide over one record + curated leaflet data. |
+| `data/drugInfo.ts` | Patient-leaflet-grade tablet information the guide is allowed to use. |
+| `data/demo/users.ts` | Five seeded demo accounts (`u_meera`, `u_ravi`, `u_asha`, `u_family`, `u_nair`). |
+| `components/` | Workspace UI plus onboarding, portal chrome, clinic queue, prep notes, guide drawer. |
+| `app/(portal)/` | Authenticated product routes: `/p/[id]`, `/clinic`, `/clinic/[id]`, `/account`. |
+| `app/login/page.tsx`, `app/welcome/page.tsx` | One-tap demo sign-in and the three-step onboarding. |
+| `app/api/guide/route.ts` | Grounded guide endpoint — refuses dose changes, cites every answer. |
 | `data/demo/patients.ts` | Three fully worked synthetic patients. |
 | `data/demo/expected.ts` | The declared truth each patient should produce. |
 | `app/eval/page.tsx` | The live scorecard. Open this in front of judges. |
@@ -116,6 +131,89 @@ black stools on a thinner or palpitations on potassium 5.9 to the top of the pag
 
 ---
 
+## The product layer
+
+The clinical engine is the point, but it is wrapped in the things that make a demo feel like a
+product rather than a page of cards.
+
+### Routes
+
+| Route | Who it is for | Auth |
+| --- | --- | --- |
+| `/` | Landing page and worked cases | public |
+| `/demo/[id]` | The original judge-friendly workspace | public |
+| `/login` | One-tap demo accounts and email/passcode sign-in | public |
+| `/welcome` | Three-step onboarding: role → person → summary | session |
+| `/p/[id]` | The patient/caregiver workspace | session |
+| `/clinic` | Visit queue sorted by today's calls | session |
+| `/clinic/[id]` | Printable visit prep sheet with persisted notes | session |
+| `/account` | Profile, linked record, sign-out | session |
+| `/share/[token]` | Read-only family summary | token |
+| `/eval` | Rule precision/recall scorecard | public |
+
+### Demo accounts
+
+Authentication is deliberately demo-grade, and it says so on the sign-in screen. The cookie is a
+signed, httpOnly `antara_session`; the passcode is printed in the UI (`antara`); no email is sent.
+
+| Account | Role | Opens |
+| --- | --- | --- |
+| Meera Sharma | Patient | `/p/meera` |
+| Ravi Menon | Patient | `/p/ravi` |
+| Asha Pillai | Patient | `/p/asha` |
+| Ananya Sharma | Caregiver | Meera's record |
+| Dr. Nair | Clinician | `/clinic` |
+
+Any other email plus `antara` creates a new account and starts onboarding. You can create a fresh
+record from scratch — name, age, sex, conditions — with no demo data attached.
+
+### Persistence
+
+Records, users, clinician notes, review marks and share links live in one JSON document at
+`.data/antara.json` (override with `ANTARA_DATA_DIR`). Writes are atomic; a read-only host falls back
+to memory instead of crashing. `.data/` is gitignored, and deleting the file restores the three demo
+people on the next boot. `lib/db.ts` is the only file that touches the filesystem, so swapping it for
+Postgres or Supabase does not move the routes.
+
+### The clinician side
+
+`/clinic` is not a patient list. It is an ordered answer to *"who needs a phone call before the end
+of the day, and why"*. Rows are sorted by cards marked **today**, then by critical and warning flags.
+Each row opens `/clinic/[id]`, a printable prep sheet with:
+
+- an agenda ordered by urgency, each line already phrased as a question;
+- recent labs with reference-range flags;
+- medicines and a "since the last visit" delta;
+- a persisted prep note and a **mark visit reviewed** action.
+
+The patient workspace and the clinician sheet run the same rule engine, so the two views cannot
+disagree about what is urgent.
+
+### The grounded guide
+
+The **Ask Antara** drawer is the "AI agent" surface, built with a deliberate constraint: it is
+deterministic retrieval and templating over *one* record plus curated patient-leaflet data. It is not
+a general chatbot, it never decides a clinical claim, and it refuses dose changes.
+
+- Answers cover a named tablet (brand or molecule), a drug class, a lab number, a symptom, the
+  duplicate-molecule check, cost, diet, imaging, and appointment prep.
+- Every answer carries citations: the rule that fired, the lab entry, or the patient leaflet.
+- Red-flag language (black stools, chest pain, fainting, bleeding) returns an urgent answer instead
+  of research.
+- "Should I stop / double / skip…" returns a refusal plus safe questions to ask.
+- A tablet that is *not* on the record is still explainable, but the answer says it is from the
+  leaflet rather than the record.
+
+The guide lives at `app/api/guide/route.ts`; its vocabulary is `lib/guide.ts` and `data/drugInfo.ts`.
+
+### Mobile
+
+Below 1080px the portal switches to a top bar, and the workspace becomes four tabs — **Today**,
+**Medicines**, **Reports**, **More** — instead of the two-column desktop layout. The guide becomes a
+full-width drawer, and tap targets are raised to a comfortable size below 760px.
+
+---
+
 ## The 3-minute demo (rehearse this exactly)
 
 1. **Landing page (10s).** "A diagnosis is a snapshot. Health is a timeline." Click Meera.
@@ -136,8 +234,14 @@ black stools on a thinner or palpitations on potassium 5.9 to the top of the pag
    We are saying something is new."*
 8. **The artifact (20s).** Print questions. Hold the paper up. *"This is what her mother carries to
    the doctor."*
-9. **Close (15s).** Open `/eval`. *"24 rules, 100% precision and recall against declared
-   expectations, deterministic, single-digit milliseconds, no model in the clinical path."*
+9. **The product shell (20s).** Open `/login`, tap **Dr. Nair**. *"Same engine, clinician side."*
+   Show `/clinic` sorted by today's calls, open Meera's prep sheet, save a note, mark it reviewed.
+   *"This is the sheet that replaces the scrap of paper between visits."*
+10. **The guide (15s).** Back on Meera, open **Ask Antara**, ask *"What is telmisartan for?"* Expand
+    **Where this came from**. Then ask *"Should I stop it?"* and show the refusal. *"A grounded
+    assistant, not a chatbot — it reads this record, cites the leaflet, and will not change a dose."*
+11. **Close (15s).** Open `/eval`. *"24 rules, 100% precision and recall against declared
+    expectations, deterministic, single-digit milliseconds, no model in the clinical path."*
 
 If you have sixty more seconds, open the **what-if** panel on Meera (*"remove the painkiller and
 the kidney card clears — that is the drug's contribution, not a prescription instruction"*), then
@@ -245,7 +349,12 @@ and ends in a referral. The printed sheet says so in the footer.
 **"How do you stop hallucinations?"**
 We removed the model from the clinical path. A pure TypeScript rule engine produces every clinical
 assertion; there is no sampling anywhere in it. Open `/eval` — 24 rules, deterministic, a few
-milliseconds.
+milliseconds. The guide is deterministic retrieval too: same question, same answer, same citation.
+
+**"So the AI agent is just if-statements?"**
+It is a retrieval-and-template engine over one record, and that is the feature. It cannot invent a
+dose, it refuses stop/change questions, and it shows the rule or leaflet behind every sentence. An
+open-ended model would be more impressive in a demo and less defensible in a clinic.
 
 **"Where is your training data?"**
 We do not train. The value is in the reconciliation layer, not a bigger model. For imaging we load
@@ -265,9 +374,14 @@ a prevented hospitalisation, not a saved click.
 
 ## Honest limitations
 
-- **No persistence.** State lives in memory on the server and resets on restart. Fine for a demo;
-  swap `lib/store.ts` for Postgres/Supabase and the API routes are already the seam.
-- **No auth, no encryption, no consent flow.** Do not put real patient data in this build.
+- **Persistence is one JSON file.** Records survive a restart, but `.data/antara.json` is not a
+  database: no migrations, no row-level locking, no encryption at rest. `lib/db.ts` is the single
+  seam for Postgres/Supabase when this stops being a demo.
+- **Auth is demo-grade on purpose.** A signed httpOnly cookie and a printed passcode (`antara`), no
+  email verification, no password reset, no consent flow. The shape is right — user, role, linked
+  record — but do not put real patient data behind it without a real identity provider.
+- **The guide is grounded, not omniscient.** It answers from one record and a curated leaflet table.
+  It will say "I can answer from this record" rather than generalise, and it never changes a dose.
 - **The brand table is ~65 rows and curated, not exhaustive.** That is a feature for the pitch
   (it is what makes the duplicate detection possible in India), and a limitation in production.
 - **OCR uses Tesseract from a CDN at runtime**, so it needs network and can be slow. That is why
@@ -275,8 +389,9 @@ a prevented hospitalisation, not a saved click.
 - **No vernacular audio yet.** Browser speech synthesis reads English in `en-IN`. Machine-translating
   a medical instruction into Hindi without a native speaker check is worse than not doing it. Do it
   properly: translate, review, cache, then speak.
-- **Share tokens are in-memory.** They die on restart, which is fine for a demo and unacceptable in
-  production. The seam is `lib/share.ts`: swap the Map for a table with an expiry column.
+- **Share tokens have no expiry.** They persist with the record and stay read-only, but a link is
+  valid until the document is reset. The seam is `lib/share.ts`: add an expiry column and a revoke
+  action before this is exposed to real families.
 - **The eGFR projection is a straight line**, not a prognosis. It requires three readings, only
   projects downward movement, and refuses to guess beyond five years. It is one evidence line, never
   its own card.

@@ -4,10 +4,12 @@ import {
   addMedicine,
   addSymptom,
   getPatient,
+  markReviewed,
   mergeLabs,
   removeMedicine,
   removeSymptom,
   resetPatient,
+  saveClinicianNote,
 } from '@/lib/store';
 import { parseReportText } from '@/lib/parseReport';
 import { buildBundle } from '@/lib/bundle';
@@ -32,6 +34,8 @@ type Action =
   | { type: 'merge-report'; text: string }
   | { type: 'add-symptom'; code: SymptomCode; since?: string; note?: string }
   | { type: 'remove-symptom'; symptomId: string }
+  | { type: 'save-note'; note: string }
+  | { type: 'mark-reviewed' }
   | { type: 'reset' };
 
 export async function GET(_req: Request, { params }: Params) {
@@ -91,6 +95,16 @@ export async function POST(req: Request, { params }: Params) {
     case 'remove-symptom': {
       const ok = removeSymptom(id, body.symptomId);
       notice = ok ? 'Symptom removed' : 'Symptom not found';
+      break;
+    }
+    case 'save-note': {
+      const saved = saveClinicianNote(id, String(body.note ?? '').slice(0, 4000));
+      notice = saved ? 'Prep note saved' : 'Could not save note';
+      break;
+    }
+    case 'mark-reviewed': {
+      const saved = markReviewed(id);
+      notice = saved ? 'Visit marked as reviewed' : 'Could not mark visit';
       break;
     }
     case 'merge-report': {
