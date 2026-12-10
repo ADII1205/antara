@@ -1,5 +1,7 @@
 # Antara
 
+[![CI](https://github.com/ADII1205/antara/actions/workflows/ci.yml/badge.svg)](https://github.com/ADII1205/antara/actions/workflows/ci.yml)
+
 **The between-visit copilot.**
 
 A diagnosis is a snapshot. Health is a timeline. The dangerous moments happen *between*
