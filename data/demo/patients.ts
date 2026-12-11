@@ -10,6 +10,9 @@ import type { Patient } from '../../lib/types';
 
 const MEERA: Patient = {
   id: 'meera',
+  tenantId: 't_demo',
+  ownerId: 'u_meera',
+  careTeamIds: ['u_family'],
   name: 'Meera Sharma',
   age: 58,
   sex: 'F',
@@ -164,6 +167,9 @@ const MEERA: Patient = {
 
 const RAVI: Patient = {
   id: 'ravi',
+  tenantId: 't_demo',
+  ownerId: 'u_ravi',
+  careTeamIds: [],
   name: 'Ravi Menon',
   age: 71,
   sex: 'M',
@@ -302,6 +308,9 @@ const RAVI: Patient = {
 
 const ASHA: Patient = {
   id: 'asha',
+  tenantId: 't_demo',
+  ownerId: 'u_asha',
+  careTeamIds: [],
   name: 'Asha Pillai',
   age: 34,
   sex: 'F',

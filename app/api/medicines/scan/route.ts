@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { matchMedicines, normalizeName } from '@/lib/medicines';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { clientIp, crossSiteRequest, jsonError, rateLimited } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +13,9 @@ export const dynamic = 'force-dynamic';
  * scanner that silently guesses wrong is worse than one that asks.
  */
 export async function POST(req: Request) {
+  if (crossSiteRequest(req)) return jsonError('Cross-site request rejected.', 403);
+  if (!checkRateLimit(`scan:${clientIp(req)}`, 60, 60_000).ok) return rateLimited(30);
+
   let text = '';
   try {
     const body = (await req.json()) as { text?: string };

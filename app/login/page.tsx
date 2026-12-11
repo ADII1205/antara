@@ -10,12 +10,13 @@ export const metadata = { title: 'Sign in' };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; mode?: string; reset?: string }>;
 }) {
   const user = await getSessionUser();
   if (user) redirect(landingFor(user));
 
-  const { next } = await searchParams;
+  const { next, mode, reset } = await searchParams;
+  const initialMode = mode === 'signup' ? 'signup' : 'signin';
 
   return (
     <div className="auth-shell">
@@ -56,7 +57,12 @@ export default async function LoginPage({
       </aside>
 
       <main className="auth-main">
-        <LoginForm next={next} />
+        {reset === '1' && (
+          <div className="auth-banner" role="status">
+            Password updated. Sign in with the new password.
+          </div>
+        )}
+        <LoginForm next={next} initialMode={initialMode} />
       </main>
     </div>
   );

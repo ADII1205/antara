@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getPatient } from '@/lib/store';
+import { getDemoPatient } from '@/lib/store';
 import { buildBundle } from '@/lib/bundle';
 import { Workspace } from '@/components/Workspace';
 
@@ -11,7 +11,7 @@ export default async function DemoPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const patient = getPatient(id);
+  const patient = await getDemoPatient(id);
   if (!patient) notFound();
 
   const bundle = await buildBundle(patient);

@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANTARA_SECRET: ci-secret-at-least-16-characters-long
     steps:
       - uses: actions/checkout@v4
 
@@ -19,7 +21,13 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Next's build runs the TypeScript check, so this single step covers
-      # compilation, types and the production bundle.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # Next's build runs the TypeScript check, so this step covers the
+      # production bundle in addition to compilation.
       - name: Build
         run: npm run build

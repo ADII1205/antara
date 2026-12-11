@@ -12,8 +12,33 @@ export type Sex = 'F' | 'M' | 'O';
 /** Who is holding the phone. Drives navigation and the default landing page. */
 export type Role = 'patient' | 'caregiver' | 'clinician';
 
+// ---------------------------------------------------------------------------
+// SaaS layer.
+//
+// Every user and every patient belongs to exactly one tenant. A tenant is the
+// billing and isolation boundary: a family, or a clinic. Access checks are done
+// against tenantId plus an explicit patient link, never against a global list.
+// ---------------------------------------------------------------------------
+
+export type PlanId = 'free' | 'care' | 'clinic';
+
+export type PlanStatus = 'demo' | 'trialing' | 'active' | 'past_due' | 'canceled';
+
+export type Tenant = {
+  id: string;
+  name: string;
+  plan: PlanId;
+  planStatus: PlanStatus;
+  trialEndsAt?: string | null;
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  createdAt: string;
+};
+
 export type User = {
   id: string;
+  /** Isolation + billing boundary. */
+  tenantId: string;
   name: string;
   email: string;
   role: Role;
@@ -21,7 +46,47 @@ export type User = {
   patientId?: string | null;
   /** Whether the three-step welcome flow has been completed. */
   onboarded: boolean;
+  emailVerified: boolean;
   createdAt: string;
+  disabledAt?: string | null;
+};
+
+/** Stored separately from User so a password hash can never reach a client. */
+export type Credential = {
+  userId: string;
+  passwordHash: string;
+  updatedAt: string;
+};
+
+export type Session = {
+  id: string;
+  userId: string;
+  /** SHA-256 of the raw cookie token, never the token itself. */
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt?: string | null;
+  ip?: string;
+  userAgent?: string;
+};
+
+export type AuthToken = {
+  tokenHash: string;
+  userId: string;
+  purpose: 'verify' | 'reset';
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string | null;
+};
+
+export type AuditEntry = {
+  id: string;
+  at: string;
+  tenantId: string;
+  actorId: string;
+  action: string;
+  patientId?: string | null;
+  meta?: Record<string, unknown>;
 };
 
 export type LabCode =
@@ -147,6 +212,12 @@ export type ImagingStudy = {
 
 export type Patient = {
   id: string;
+  /** Tenant that may see this record. */
+  tenantId: string;
+  /** The account that created it (patient, caregiver or clinician). */
+  ownerId: string;
+  /** Accounts explicitly invited to this record, beyond the owner/linked patient. */
+  careTeamIds: string[];
   name: string;
   age: number;
   sex: Sex;
@@ -167,9 +238,14 @@ export type Patient = {
 };
 
 export type ShareRecord = {
-  token: string;
+  /** SHA-256 of the token in the link. The raw token is never stored. */
+  tokenHash: string;
   patientId: string;
+  tenantId: string;
+  createdBy: string;
   createdAt: string;
+  expiresAt: string;
+  revokedAt?: string | null;
 };
 
 // ---------------------------------------------------------------------------

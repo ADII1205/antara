@@ -1,69 +1,79 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { User } from './types';
+import type { Session, User } from './types';
+import { getRepo } from './db';
 import { findUserById } from './store';
+import { hashToken, newToken } from './hash';
 
 // ---------------------------------------------------------------------------
 // Session handling.
 //
-// A signed, httpOnly cookie — no session table, no third-party auth service.
-// The signature is HMAC-SHA256, the payload only carries a user id and an
-// expiry. That is enough for a product-feel demo and it has the right seam for
-// a real provider (set `user.id` from the provider and keep everything else).
-//
-// The passcode is printed on the sign-in page on purpose. This is a demo, and
-// pretending otherwise would be worse than saying it out loud.
+// The cookie holds a random 256-bit token. The database stores only its hash,
+// along with expiry, IP and user agent, so sessions can be listed and revoked.
+// There is no HMAC payload to forge and no shared passcode.
 // ---------------------------------------------------------------------------
 
 export const SESSION_COOKIE = 'antara_session';
-const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+export const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
-const SECRET =
-  process.env.ANTARA_SECRET ?? 'antara-demo-secret-not-for-production-2026';
-
-type Payload = { uid: string; exp: number };
-
-function sign(input: string): string {
-  return createHmac('sha256', SECRET).update(input).digest('base64url');
+function cookieSecure(): boolean {
+  if (process.env.ANTARA_SECURE_COOKIE === '1') return true;
+  if (process.env.ANTARA_INSECURE_COOKIE === '1') return false;
+  return process.env.NODE_ENV === 'production';
 }
 
-export function encodeSession(userId: string): string {
-  const payload: Payload = {
-    uid: userId,
-    exp: Date.now() + MAX_AGE_SECONDS * 1000,
+export async function createSession(
+  userId: string,
+  meta: { ip?: string; userAgent?: string } = {}
+): Promise<{ token: string; session: Session }> {
+  const token = newToken(32);
+  const now = Date.now();
+  const session: Session = {
+    id: newToken(12),
+    userId,
+    tokenHash: hashToken(token),
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + MAX_AGE_SECONDS * 1000).toISOString(),
+    ip: meta.ip,
+    userAgent: meta.userAgent?.slice(0, 300),
   };
-  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  return `${body}.${sign(body)}`;
+  await getRepo().saveSession(session);
+  return { token, session };
 }
 
-function decodeSession(raw: string): Payload | null {
-  const [body, signature] = raw.split('.');
-  if (!body || !signature) return null;
+export async function startSession(
+  userId: string,
+  meta: { ip?: string; userAgent?: string } = {}
+): Promise<void> {
+  const { token } = await createSession(userId, meta);
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: MAX_AGE_SECONDS,
+    secure: cookieSecure(),
+  });
+}
 
-  const expected = sign(body);
-  const a = Buffer.from(signature);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-
-  try {
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Payload;
-    if (typeof payload.uid !== 'string' || typeof payload.exp !== 'number') return null;
-    if (payload.exp < Date.now()) return null;
-    return payload;
-  } catch {
-    return null;
-  }
+async function currentSession(): Promise<{ raw: string; session: Session } | null> {
+  const jar = await cookies();
+  const raw = jar.get(SESSION_COOKIE)?.value;
+  if (!raw) return null;
+  const session = await getRepo().getSessionByHash(hashToken(raw));
+  if (!session) return null;
+  if (session.revokedAt) return null;
+  if (Date.parse(session.expiresAt) <= Date.now()) return null;
+  return { raw, session };
 }
 
 /** Read the current user in a server component or route handler. */
 export async function getSessionUser(): Promise<User | null> {
-  const jar = await cookies();
-  const raw = jar.get(SESSION_COOKIE)?.value;
-  if (!raw) return null;
-  const payload = decodeSession(raw);
-  if (!payload) return null;
-  return findUserById(payload.uid);
+  const current = await currentSession();
+  if (!current) return null;
+  const user = await findUserById(current.session.userId);
+  if (!user || user.disabledAt) return null;
+  return user;
 }
 
 /** Server-component guard: redirect to sign-in, preserving where they wanted to go. */
@@ -75,22 +85,21 @@ export async function requireUser(next?: string): Promise<User> {
   return user;
 }
 
-export async function startSession(userId: string): Promise<void> {
-  const jar = await cookies();
-  jar.set(SESSION_COOKIE, encodeSession(userId), {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: MAX_AGE_SECONDS,
-    // Deliberately not `secure`: the demo is served over plain HTTP on a
-    // laptop. Set ANTARA_SECURE_COOKIE=1 when this sits behind TLS.
-    secure: process.env.ANTARA_SECURE_COOKIE === '1',
-  });
-}
-
 export async function endSession(): Promise<void> {
+  const current = await currentSession();
+  if (current) {
+    await getRepo().deleteSession(current.session.id);
+  }
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
+}
+
+export async function revokeAllSessions(userId: string): Promise<void> {
+  await getRepo().deleteSessionsForUser(userId);
+}
+
+export async function listSessions(userId: string): Promise<Session[]> {
+  return getRepo().listSessionsForUser(userId);
 }
 
 /** Where a user should land after signing in. */

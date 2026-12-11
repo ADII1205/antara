@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireUser } from '@/lib/auth';
+import { requireUser, getSessionUser } from '@/lib/auth';
+import { canAccessPatient } from '@/lib/access';
 import { buildBundle } from '@/lib/bundle';
 import { shortDate } from '@/lib/clinic';
 import { DEMO_TODAY } from '@/lib/clock';
 import { CLINICAL_RULES } from '@/lib/rules';
 import { runRules } from '@/lib/rules/engine';
 import { symptomLabel } from '@/lib/symptoms';
-import { getPatient, listPatients } from '@/lib/store';
+import { getPatient, patientsForUser } from '@/lib/store';
 import { LAB_DEFS, flagFor, formatLab } from '@/lib/units';
 import type { RiskCard, Severity, Urgency } from '@/lib/types';
 import { PortalChrome } from '@/components/PortalChrome';
@@ -23,8 +24,11 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const patient = getPatient(id);
-  return { title: patient ? `${patient.name} — visit prep` : 'Visit prep' };
+  const user = await getSessionUser();
+  if (!user) return { title: 'Visit prep' };
+  const patient = await getPatient(id);
+  if (!patient || !canAccessPatient(user, patient)) return { title: 'Visit prep' };
+  return { title: `${patient.name} — visit prep` };
 }
 
 const CONDITION_LABEL: Record<string, string> = {
@@ -57,11 +61,11 @@ export default async function ClinicPatientPage({
 }) {
   const { id } = await params;
   const user = await requireUser(`/clinic/${id}`);
-  const patient = getPatient(id);
-  if (!patient) notFound();
+  const patient = await getPatient(id);
+  if (!patient || !canAccessPatient(user, patient)) notFound();
 
   const bundle = await buildBundle(patient);
-  const people = listPatients().map((p) => ({
+  const people = (await patientsForUser(user)).map((p) => ({
     id: p.id,
     name: p.name,
     cards: runRules(p, CLINICAL_RULES).cards.length,
@@ -219,11 +223,13 @@ export default async function ClinicPatientPage({
               </div>
             </section>
 
-            <ClinicNotes
-              patientId={id}
-              initialNote={patient.clinicianNotes ?? ''}
-              lastReviewedAt={patient.lastReviewedAt ?? null}
-            />
+            {user.role === 'clinician' && (
+              <ClinicNotes
+                patientId={id}
+                initialNote={patient.clinicianNotes ?? ''}
+                lastReviewedAt={patient.lastReviewedAt ?? null}
+              />
+            )}
           </div>
 
           <div className="prep-col">

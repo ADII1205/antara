@@ -18,11 +18,11 @@ export default async function SharePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const record = resolveShare(token);
+  const record = await resolveShare(token);
   if (!record) notFound();
 
-  const patient = getPatient(record.patientId);
-  if (!patient) notFound();
+  const patient = await getPatient(record.patientId);
+  if (!patient || patient.tenantId !== record.tenantId) notFound();
 
   const bundle = await buildBundle(patient);
   return <SharedView bundle={bundle} />;

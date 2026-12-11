@@ -5546,3 +5546,554 @@ h3 {
     font-size: 1.55rem;
   }
 }
+
+/* ========================================================================== */
+/* SaaS layer: auth tabs, billing, security, legal, pricing                   */
+/* ========================================================================== */
+
+.auth-banner {
+  border: 1px solid #b9dcc9;
+  background: var(--good-soft);
+  color: var(--good);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.8rem;
+  font-weight: 550;
+  margin-bottom: 14px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 22px 0 4px;
+  padding: 4px;
+  background: #efece3;
+  border-radius: 11px;
+}
+
+.auth-tab {
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.auth-tab-on {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(20, 25, 30, 0.12);
+}
+
+.auth-consent {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 0.76rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfaf6;
+}
+
+.auth-consent input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.auth-consent a,
+.auth-switch a,
+.auth-hint a,
+.account-dev a {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.auth-switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 0.76rem;
+  color: var(--ink-2);
+}
+
+.auth-switch code {
+  background: #efece3;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+}
+
+.auth-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 650;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.account-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.account-card-head h2 {
+  margin: 0;
+}
+
+.account-subhead {
+  margin: 22px 0 8px;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.account-ok {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+  color: var(--good);
+  font-weight: 550;
+}
+
+.account-err {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+  color: var(--crit);
+  font-weight: 550;
+}
+
+.account-dev {
+  margin: 10px 0 0;
+  font-size: 0.74rem;
+  color: var(--ink-2);
+  background: #fbf6e9;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+
+.plan-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.plan-tile {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  background: #fbfaf6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-tile-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.plan-tile-top span {
+  font-size: 0.74rem;
+  color: var(--ink-2);
+}
+
+.plan-tile p {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--ink-2);
+  line-height: 1.4;
+  flex: 1;
+}
+
+.session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.session-list li:last-child {
+  border-bottom: 0;
+}
+
+.session-list strong {
+  display: block;
+  font-size: 0.82rem;
+}
+
+.session-list span {
+  font-size: 0.72rem;
+  color: var(--ink-3);
+}
+
+.session-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+  flex: 0 0 auto;
+}
+
+.danger-box {
+  margin-top: 16px;
+  border: 1px solid #e9b9b4;
+  background: var(--crit-soft);
+  border-radius: 11px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.danger-box p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #7d201a;
+  line-height: 1.5;
+}
+
+.btn-danger {
+  background: var(--crit);
+  border: 1px solid var(--crit);
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #8f1d17;
+}
+
+.btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.audit-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.audit-list li {
+  display: grid;
+  grid-template-columns: 150px 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.audit-list li:last-child {
+  border-bottom: 0;
+}
+
+.audit-when {
+  font-size: 0.72rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-actor {
+  font-size: 0.68rem;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ---------- pricing ------------------------------------------------------ */
+
+.pricing-main {
+  max-width: 1080px;
+}
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 26px 0 18px;
+}
+
+.pricing-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow);
+}
+
+.pricing-card-on {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.pricing-badge {
+  position: absolute;
+  top: -10px;
+  right: 14px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 4px 9px;
+}
+
+.pricing-card h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.pricing-tag {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-2);
+  min-height: 34px;
+}
+
+.pricing-price {
+  font-size: 1.65rem;
+  font-weight: 700;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.pricing-price span {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.pricing-card ul {
+  list-style: none;
+  margin: 4px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+
+.pricing-card li {
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  padding-left: 17px;
+  position: relative;
+  line-height: 1.4;
+}
+
+.pricing-card li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.pricing-note {
+  font-size: 0.78rem;
+  color: var(--ink-3);
+  line-height: 1.55;
+  max-width: 720px;
+}
+
+/* ---------- legal pages -------------------------------------------------- */
+
+.legal-shell {
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+.legal-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(246, 244, 238, 0.9);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  backdrop-filter: blur(8px);
+}
+
+.legal-nav nav {
+  display: flex;
+  gap: 16px;
+  font-size: 0.8rem;
+}
+
+.legal-nav nav a {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+
+.legal-main {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+}
+
+.legal-main h1 {
+  font-size: 2.3rem;
+  line-height: 1.12;
+  margin: 8px 0 14px;
+  letter-spacing: -0.02em;
+}
+
+.legal-lede {
+  font-size: 1rem;
+  color: var(--ink-2);
+  line-height: 1.6;
+  max-width: 640px;
+}
+
+.legal-main section {
+  margin-top: 30px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.legal-main h2 {
+  font-size: 1.05rem;
+  margin: 0 0 9px;
+}
+
+.legal-main p {
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--ink-2);
+  margin: 0 0 10px;
+}
+
+.legal-main ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legal-main li {
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.legal-main code {
+  background: #efece3;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.82em;
+}
+
+.legal-meta {
+  margin-top: 34px !important;
+  font-size: 0.72rem !important;
+  color: var(--ink-3) !important;
+}
+
+.legal-foot {
+  display: flex;
+  gap: 18px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-size: 0.78rem;
+  flex-wrap: wrap;
+}
+
+.legal-foot a {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+
+@media (max-width: 900px) {
+  .pricing-grid,
+  .plan-row {
+    grid-template-columns: 1fr;
+  }
+
+  .pricing-card {
+    max-width: none;
+  }
+
+  .audit-list li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+@media (max-width: 640px) {
+  .legal-nav {
+    padding: 14px 18px;
+  }
+
+  .legal-nav nav {
+    gap: 11px;
+    font-size: 0.74rem;
+  }
+
+  .legal-main {
+    padding: 32px 18px 52px;
+  }
+
+  .legal-main h1 {
+    font-size: 1.75rem;
+  }
+
+  .auth-switch {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .auth-row {
+    grid-template-columns: 1fr;
+  }
+}

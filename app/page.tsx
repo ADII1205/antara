@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { listPatients } from '@/lib/store';
+import { DEMO_PATIENTS } from '@/data/demo/patients';
 import { runRules } from '@/lib/rules/engine';
 import { CLINICAL_RULES } from '@/lib/rules';
 import type { Severity } from '@/lib/types';
@@ -58,7 +58,7 @@ const FEATURES = [
 ];
 
 export default function Home() {
-  const patients = listPatients().map((p) => {
+  const patients = DEMO_PATIENTS.map((p) => {
     const run = runRules(p, CLINICAL_RULES);
     const counts: Record<Severity, number> = { critical: 0, warning: 0, info: 0 };
     for (const c of run.cards) counts[c.severity] += 1;
@@ -76,6 +76,7 @@ export default function Home() {
           <a href="#product">Product</a>
           <a href="#how">How it works</a>
           <a href="#safety">Safety</a>
+          <Link href="/pricing">Pricing</Link>
           <Link href="/eval">Eval</Link>
         </nav>
         <div className="landing-actions">

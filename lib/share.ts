@@ -1,5 +1,6 @@
 import type { ShareRecord } from './types';
-import { readDb, writeDb } from './db';
+import { getRepo } from './db';
+import { hashToken, newToken } from './hash';
 
 // ---------------------------------------------------------------------------
 // Share tokens.
@@ -8,32 +9,66 @@ import { readDb, writeDb } from './db';
 // daughter in another city who wants the summary. A read-only link is the
 // smallest possible version of "caregiver mode".
 //
-// Tokens now live in the same JSON document as the record, so a link sent on
-// Friday still opens on Monday.
+// Tokens are random, hashed at rest, expire after seven days and can be
+// revoked. Creating a new link revokes the previous one for that patient.
 // ---------------------------------------------------------------------------
 
 export type { ShareRecord };
 
-function newToken(): string {
-  return Math.random().toString(36).slice(2, 10);
+export const SHARE_TTL_DAYS = 7;
+
+export type CreatedShare = { token: string; record: ShareRecord; path: string };
+
+export function shareIsLive(record: ShareRecord, now = Date.now()): boolean {
+  if (record.revokedAt) return false;
+  return Date.parse(record.expiresAt) > now;
 }
 
-export function createShare(patientId: string): ShareRecord {
-  const d = readDb();
-  // One active link per patient keeps the demo predictable.
-  const existing = d.shares.find((rec) => rec.patientId === patientId);
-  if (existing) return existing;
+export async function createShare(input: {
+  patientId: string;
+  tenantId: string;
+  createdBy: string;
+}): Promise<CreatedShare> {
+  const repo = getRepo();
+  const now = Date.now();
 
-  const rec: ShareRecord = {
-    token: newToken(),
-    patientId,
-    createdAt: new Date().toISOString(),
+  // One active link per patient, so "revoke" has a single obvious meaning.
+  const existing = await repo.listShares(input.tenantId);
+  for (const rec of existing) {
+    if (rec.patientId === input.patientId && !rec.revokedAt) {
+      rec.revokedAt = new Date(now).toISOString();
+      await repo.saveShare(rec);
+    }
+  }
+
+  const token = newToken(24);
+  const record: ShareRecord = {
+    tokenHash: hashToken(token),
+    patientId: input.patientId,
+    tenantId: input.tenantId,
+    createdBy: input.createdBy,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + SHARE_TTL_DAYS * 86_400_000).toISOString(),
   };
-  d.shares.push(rec);
-  writeDb();
-  return rec;
+  await repo.saveShare(record);
+  return { token, record, path: `/share/${token}` };
 }
 
-export function resolveShare(token: string): ShareRecord | null {
-  return readDb().shares.find((rec) => rec.token === token) ?? null;
+export async function resolveShare(token: string): Promise<ShareRecord | null> {
+  if (!token) return null;
+  const record = await getRepo().getShareByHash(hashToken(token));
+  if (!record || !shareIsLive(record)) return null;
+  return record;
+}
+
+export async function revokeShares(patientId: string): Promise<void> {
+  const repo = getRepo();
+  const now = new Date().toISOString();
+  const records = await repo.listShares();
+  for (const rec of records) {
+    if (rec.patientId === patientId && !rec.revokedAt) {
+      rec.revokedAt = now;
+      await repo.saveShare(rec);
+    }
+  }
 }

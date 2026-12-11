@@ -73,6 +73,10 @@ export function Workspace({
   const embedded = !!user;
 
   async function act(body: Action) {
+    if (demo) {
+      setError('This is a read-only demo. Sign in to edit a record.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -97,6 +101,10 @@ export function Workspace({
   }
 
   async function makeShare() {
+    if (demo) {
+      setError('Sign in to create a share link for a record.');
+      return;
+    }
     setSharing(true);
     setError(null);
     try {

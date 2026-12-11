@@ -1,72 +1,95 @@
 import type {
   Condition,
+  LabCode,
   LabEntry,
   LabSeries,
-  LabCode,
   Medicine,
   Patient,
+  PlanId,
   Role,
   Sex,
   Symptom,
   SymptomCode,
+  Tenant,
   User,
 } from './types';
 import { ckdEpi2021 } from './units';
 import type { ParsedLab } from './parseReport';
 import { DEMO_TODAY } from './clock';
 import { DEMO_PATIENTS } from '../data/demo/patients';
-import { readDb, resetDemoPatients, writeDb } from './db';
+import { getRepo } from './db';
+import { DEMO_TENANT_ID } from './access';
+import { filterAccessible } from './access';
+import { nextId } from './ids';
+
+export { nextId };
 
 // ---------------------------------------------------------------------------
-// Patient store.
+// Domain store.
 //
-// The public API is unchanged from the in-memory version: API routes are the
-// seam. What changed underneath is that every mutation now persists to
-// `.data/antara.json`, so a medicine added in the browser is still there after
-// a restart. Swap this file for Prisma/Supabase later and the routes do not
-// move.
+// Every function is async because the production backend is Postgres. The
+// domain rules are unchanged: API routes and server components are the seam.
+// All reads are tenant-aware; callers still authorise an individual record with
+// canAccessPatient before rendering or mutating it.
 // ---------------------------------------------------------------------------
 
 export function loadDemoPatients(): Patient[] {
   return DEMO_PATIENTS;
 }
 
-export function listPatients(): Patient[] {
-  return readDb().patients;
+export async function listPatients(tenantId?: string): Promise<Patient[]> {
+  return getRepo().listPatients(tenantId);
 }
 
-export function getPatient(id: string): Patient | null {
-  return readDb().patients.find((p) => p.id === id) ?? null;
+export async function patientsForUser(user: User): Promise<Patient[]> {
+  const patients = await getRepo().listPatients(user.tenantId);
+  return filterAccessible(user, patients);
 }
 
-export function resetPatient(id: string): Patient | null {
+export async function getPatient(id: string): Promise<Patient | null> {
+  return getRepo().getPatient(id);
+}
+
+/** Only the three worked demo fixtures are reachable without signing in. */
+export async function getDemoPatient(id: string): Promise<Patient | null> {
+  if (!DEMO_PATIENTS.some((p) => p.id === id)) return null;
+  const patient = await getRepo().getPatient(id);
+  return patient && patient.tenantId === DEMO_TENANT_ID ? patient : null;
+}
+
+export async function resetPatient(id: string): Promise<Patient | null> {
   const original = DEMO_PATIENTS.find((p) => p.id === id);
   if (!original) return null;
-  const d = readDb();
-  const index = d.patients.findIndex((p) => p.id === id);
-  if (index === -1) return null;
-  d.patients[index] = JSON.parse(JSON.stringify(original)) as Patient;
-  writeDb();
-  return d.patients[index];
+  const existing = await getRepo().getPatient(id);
+  if (!existing) return null;
+  const restored: Patient = {
+    ...JSON.parse(JSON.stringify(original)),
+    tenantId: existing.tenantId,
+    ownerId: existing.ownerId,
+    careTeamIds: existing.careTeamIds,
+  };
+  await getRepo().savePatient(restored);
+  return restored;
 }
 
-export function resetAll(): void {
-  resetDemoPatients();
-}
-
-export function nextId(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+export async function resetAll(): Promise<void> {
+  for (const p of DEMO_PATIENTS) {
+    await resetPatient(p.id);
+  }
 }
 
 // --- Patients --------------------------------------------------------------
 
-export function createPatient(input: {
+export async function createPatient(input: {
   name: string;
   age: number;
   sex: Sex;
   conditions: Condition[];
   allergies?: string[];
-}): Patient {
+  tenantId: string;
+  ownerId: string;
+  careTeamIds?: string[];
+}): Promise<Patient> {
   const slug =
     input.name
       .toLowerCase()
@@ -75,6 +98,9 @@ export function createPatient(input: {
       .slice(0, 22) || 'person';
   const patient: Patient = {
     id: `${slug}-${Math.random().toString(36).slice(2, 7)}`,
+    tenantId: input.tenantId,
+    ownerId: input.ownerId,
+    careTeamIds: input.careTeamIds ?? [],
     name: input.name.trim(),
     age: input.age,
     sex: input.sex,
@@ -88,34 +114,49 @@ export function createPatient(input: {
       'This record is new. Add a medicine strip, a lab report or a symptom and Antara will start joining the dots between them.',
     createdAt: new Date().toISOString(),
   };
-  readDb().patients.push(patient);
-  writeDb();
+  await getRepo().savePatient(patient);
   return patient;
 }
 
-export function saveClinicianNote(patientId: string, note: string): Patient | null {
-  const p = getPatient(patientId);
+export async function countPatients(tenantId: string): Promise<number> {
+  return (await getRepo().listPatients(tenantId)).length;
+}
+
+export async function deletePatient(id: string): Promise<void> {
+  await getRepo().deletePatient(id);
+}
+
+export async function removeFromCareTeam(patientId: string, userId: string): Promise<void> {
+  const patient = await getPatient(patientId);
+  if (!patient) return;
+  if (!patient.careTeamIds.includes(userId)) return;
+  patient.careTeamIds = patient.careTeamIds.filter((id) => id !== userId);
+  await getRepo().savePatient(patient);
+}
+
+export async function saveClinicianNote(patientId: string, note: string): Promise<Patient | null> {
+  const p = await getPatient(patientId);
   if (!p) return null;
   p.clinicianNotes = note.trim();
-  writeDb();
+  await getRepo().savePatient(p);
   return p;
 }
 
-export function markReviewed(patientId: string): Patient | null {
-  const p = getPatient(patientId);
+export async function markReviewed(patientId: string): Promise<Patient | null> {
+  const p = await getPatient(patientId);
   if (!p) return null;
   p.lastReviewedAt = new Date().toISOString();
-  writeDb();
+  await getRepo().savePatient(p);
   return p;
 }
 
 // --- Medicines -------------------------------------------------------------
 
-export function addMedicine(
+export async function addMedicine(
   patientId: string,
   input: Omit<Medicine, 'id' | 'source'> & { source?: Medicine['source'] }
-): Medicine | null {
-  const p = getPatient(patientId);
+): Promise<Medicine | null> {
+  const p = await getPatient(patientId);
   if (!p) return null;
   const med: Medicine = {
     ...input,
@@ -123,27 +164,27 @@ export function addMedicine(
     source: input.source ?? 'scan',
   };
   p.medicines.push(med);
-  writeDb();
+  await getRepo().savePatient(p);
   return med;
 }
 
-export function removeMedicine(patientId: string, medicineId: string): boolean {
-  const p = getPatient(patientId);
+export async function removeMedicine(patientId: string, medicineId: string): Promise<boolean> {
+  const p = await getPatient(patientId);
   if (!p) return false;
   const before = p.medicines.length;
   p.medicines = p.medicines.filter((m) => m.id !== medicineId);
   const changed = p.medicines.length !== before;
-  if (changed) writeDb();
+  if (changed) await getRepo().savePatient(p);
   return changed;
 }
 
 // --- Symptoms --------------------------------------------------------------
 
-export function addSymptom(
+export async function addSymptom(
   patientId: string,
   input: { code: SymptomCode; since?: string; note?: string }
-): Symptom | null {
-  const p = getPatient(patientId);
+): Promise<Symptom | null> {
+  const p = await getPatient(patientId);
   if (!p) return null;
   p.symptoms = p.symptoms ?? [];
   // One entry per code keeps the clinical picture unambiguous; re-adding
@@ -156,17 +197,17 @@ export function addSymptom(
     note: input.note,
   };
   p.symptoms.push(symptom);
-  writeDb();
+  await getRepo().savePatient(p);
   return symptom;
 }
 
-export function removeSymptom(patientId: string, symptomId: string): boolean {
-  const p = getPatient(patientId);
+export async function removeSymptom(patientId: string, symptomId: string): Promise<boolean> {
+  const p = await getPatient(patientId);
   if (!p) return false;
   const before = (p.symptoms ?? []).length;
   p.symptoms = (p.symptoms ?? []).filter((s) => s.id !== symptomId);
   const changed = p.symptoms.length !== before;
-  if (changed) writeDb();
+  if (changed) await getRepo().savePatient(p);
   return changed;
 }
 
@@ -190,11 +231,11 @@ function ensureSeries(patient: Patient, code: LabCode): LabSeries {
  *    the patient's age and sex. That single step is what makes the
  *    "NSAID started, kidneys fell" card possible on real reports.
  */
-export function mergeLabs(
+export async function mergeLabs(
   patientId: string,
   parsed: ParsedLab[]
-): { added: LabCode[]; computedEgfr: boolean } {
-  const p = getPatient(patientId);
+): Promise<{ added: LabCode[]; computedEgfr: boolean }> {
+  const p = await getPatient(patientId);
   if (!p) return { added: [], computedEgfr: false };
 
   const added: LabCode[] = [];
@@ -237,7 +278,7 @@ export function mergeLabs(
     }
   }
 
-  writeDb();
+  await getRepo().savePatient(p);
   return { added: [...new Set(added)], computedEgfr };
 }
 
@@ -248,49 +289,92 @@ export function latestEntry(patient: Patient, code: LabCode): LabEntry | null {
   return sorted[sorted.length - 1];
 }
 
+// --- Tenants ---------------------------------------------------------------
+
+export async function listTenants(): Promise<Tenant[]> {
+  return getRepo().listTenants();
+}
+
+export async function getTenant(id: string): Promise<Tenant | null> {
+  return getRepo().getTenant(id);
+}
+
+export async function createTenant(input: { name: string; plan?: PlanId }): Promise<Tenant> {
+  const tenant: Tenant = {
+    id: nextId('t'),
+    name: input.name.trim() || 'My care',
+    plan: input.plan ?? 'free',
+    planStatus: 'demo',
+    createdAt: new Date().toISOString(),
+  };
+  await getRepo().saveTenant(tenant);
+  return tenant;
+}
+
+export async function updateTenant(
+  id: string,
+  patch: Partial<Pick<Tenant, 'name' | 'plan' | 'planStatus' | 'stripeCustomerId' | 'stripeSubscriptionId' | 'trialEndsAt'>>
+): Promise<Tenant | null> {
+  const tenant = await getTenant(id);
+  if (!tenant) return null;
+  Object.assign(tenant, patch);
+  await getRepo().saveTenant(tenant);
+  return tenant;
+}
+
+export async function deleteTenant(id: string): Promise<void> {
+  await getRepo().deleteTenant(id);
+}
+
 // --- Users -----------------------------------------------------------------
 
-export function listUsers(): User[] {
-  return readDb().users;
+export async function listUsers(tenantId?: string): Promise<User[]> {
+  return getRepo().listUsers(tenantId);
 }
 
-export function findUserById(id: string): User | null {
-  return readDb().users.find((u) => u.id === id) ?? null;
+export async function findUserById(id: string): Promise<User | null> {
+  return getRepo().getUser(id);
 }
 
-export function findUserByEmail(email: string): User | null {
-  const target = email.trim().toLowerCase();
-  return readDb().users.find((u) => u.email.toLowerCase() === target) ?? null;
+export async function findUserByEmail(email: string): Promise<User | null> {
+  return getRepo().getUserByEmail(email);
 }
 
-export function createUser(input: {
+export async function createUser(input: {
+  tenantId: string;
   name: string;
   email: string;
   role: Role;
   patientId?: string | null;
   onboarded?: boolean;
-}): User {
+  emailVerified?: boolean;
+}): Promise<User> {
   const user: User = {
     id: nextId('u'),
+    tenantId: input.tenantId,
     name: input.name.trim() || input.email.split('@')[0],
     email: input.email.trim().toLowerCase(),
     role: input.role,
     patientId: input.patientId ?? null,
     onboarded: input.onboarded ?? false,
+    emailVerified: input.emailVerified ?? false,
     createdAt: new Date().toISOString(),
   };
-  readDb().users.push(user);
-  writeDb();
+  await getRepo().saveUser(user);
   return user;
 }
 
-export function updateUser(
+export async function updateUser(
   id: string,
-  patch: Partial<Pick<User, 'name' | 'role' | 'patientId' | 'onboarded'>>
-): User | null {
-  const user = findUserById(id);
+  patch: Partial<Pick<User, 'name' | 'role' | 'patientId' | 'onboarded' | 'emailVerified' | 'disabledAt'>>
+): Promise<User | null> {
+  const user = await findUserById(id);
   if (!user) return null;
   Object.assign(user, patch);
-  writeDb();
+  await getRepo().saveUser(user);
   return user;
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  await getRepo().deleteUser(id);
 }
