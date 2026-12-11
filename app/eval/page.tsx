@@ -3,6 +3,8 @@ import { runEval } from '@/lib/eval';
 import { RULE_LABELS } from '@/data/demo/expected';
 import { CLINICAL_RULES } from '@/lib/rules';
 
+export const metadata = { title: 'Eval scorecard' };
+
 const pct = (n: number) => `${(n * 100).toFixed(0)}%`;
 
 export default function EvalPage() {

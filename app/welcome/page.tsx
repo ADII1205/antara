@@ -7,7 +7,7 @@ import { Onboarding, type PersonSummary } from '@/components/Onboarding';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Welcome — Antara' };
+export const metadata = { title: 'Welcome' };
 
 export default async function WelcomePage({
   searchParams,

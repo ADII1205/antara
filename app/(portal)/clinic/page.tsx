@@ -9,7 +9,7 @@ import { ClinicQueue } from '@/components/ClinicQueue';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Visit queue — Antara' };
+export const metadata = { title: 'Visit queue' };
 
 export default async function ClinicPage() {
   const user = await requireUser('/clinic');

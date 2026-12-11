@@ -359,6 +359,14 @@ function doseAnswer(ctx: GuideContext, med: Medicine | null): GuideAnswer {
   };
 }
 
+/** "Telma 40" already carries the dose; appending strength gives "Telma 40 40 mg". */
+function medLabel(med: Medicine): string {
+  if (!med.strength) return med.brand;
+  const digits = med.strength.replace(/[^0-9.]/g, '');
+  if (digits && med.brand.includes(digits)) return med.brand;
+  return `${med.brand} ${med.strength}`;
+}
+
 function medAnswer(ctx: GuideContext, med: Medicine, info: DrugInfo | null): GuideAnswer {
   const leafletInfo = info ?? drugInfoFor(med.molecule);
   const treated = leafletInfo?.usedFor ?? CLASS_INFO[med.drugClass].usedFor;
@@ -376,7 +384,7 @@ function medAnswer(ctx: GuideContext, med: Medicine, info: DrugInfo | null): Gui
   const paragraphs = [
     `${leafletInfo?.molecule ?? med.molecule} is ${articleFor(leafletInfo?.className ?? CLASS_INFO[med.drugClass].label)}. ${treated}`,
     onRecord
-      ? `${how} You have it as ${med.brand} ${med.strength}, a ${med.form}, started ${fmtDate(med.startedOn)}${
+      ? `${how} You have it as ${medLabel(med)}, a ${med.form}, started ${fmtDate(med.startedOn)}${
           med.prescriber ? ` and prescribed by ${med.prescriber}` : ''
         }.`
       : `${how} It is not on ${firstName}'s current medicine list, so this is from the patient leaflet rather than the record.`,

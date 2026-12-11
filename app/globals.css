@@ -3216,7 +3216,7 @@ h3 {
 .auth-art-foot {
   position: relative;
   z-index: 1;
-  margin-top: auto;
+  margin-top: 18px;
   font-size: 0.8rem;
 }
 

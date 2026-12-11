@@ -8,7 +8,7 @@ import { SignOutButton } from '@/components/SignOutButton';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Account — Antara' };
+export const metadata = { title: 'Account' };
 
 const ROLE_LABEL: Record<string, string> = {
   patient: 'Patient',

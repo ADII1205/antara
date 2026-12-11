@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 import { buildBundle } from '@/lib/bundle';
@@ -8,6 +9,16 @@ import { PortalChrome } from '@/components/PortalChrome';
 import { Workspace } from '@/components/Workspace';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const patient = getPatient(id);
+  return { title: patient ? patient.name : 'Record' };
+}
 
 export default async function PatientWorkspacePage({
   params,

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
@@ -15,6 +16,16 @@ import { ClinicNotes } from '@/components/ClinicNotes';
 import { PrintButton } from '@/components/PrintButton';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const patient = getPatient(id);
+  return { title: patient ? `${patient.name} — visit prep` : 'Visit prep' };
+}
 
 const CONDITION_LABEL: Record<string, string> = {
   t2dm: 'Type 2 diabetes',

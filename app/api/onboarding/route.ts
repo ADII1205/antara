@@ -58,11 +58,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Choose who this record is for.' }, { status: 400 });
   }
 
-  updateUser(user.id, {
-    role,
-    patientId: role === 'clinician' ? patientId : patientId,
-    onboarded: true,
-  });
+  updateUser(user.id, { role, patientId, onboarded: true });
 
   const redirect =
     role === 'clinician' && !patientId

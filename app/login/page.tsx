@@ -5,7 +5,7 @@ import { LoginForm } from '@/components/LoginForm';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Sign in — Antara' };
+export const metadata = { title: 'Sign in' };
 
 export default async function LoginPage({
   searchParams,

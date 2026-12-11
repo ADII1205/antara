@@ -8,7 +8,7 @@ import { SharedView } from '@/components/SharedView';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Antara — shared visit summary',
+  title: 'Shared visit summary',
   robots: { index: false, follow: false },
 };
 
