@@ -107,7 +107,7 @@ records, no access to the demo data.
 | `app/api/billing/*` | checkout and Stripe webhook. |
 | `app/pricing`, `app/privacy`, `app/terms` | Marketing, privacy notice and terms. |
 | `components/BillingPanel.tsx`, `SecurityPanel.tsx`, `PasswordForms.tsx` | Account UI. |
-| `scripts/smoke.mjs` | End-to-end smoke test against a running server. |
+| `scripts/smoke.mjs` | End-to-end smoke test; boots its own server on a throwaway database. |
 | `tests/` | 41 unit/integration tests (rules, auth, tenancy, plans, migration). |
 
 ---
@@ -221,15 +221,17 @@ to existing records.
 
 ```bash
 npm run typecheck    # tsc --noEmit
-npm test             # 41 unit/integration tests (Vitest)
+npm test             # 47 unit/integration tests (Vitest)
 npm run build        # production build
-npm run smoke        # end-to-end against a running server
+npm run smoke        # end-to-end, self-hosted on a throwaway database
 ```
 
-`npm run smoke` expects the app on `http://127.0.0.1:3000` (override with `SMOKE_BASE`). It creates a
-throwaway account, verifies tenancy isolation, plan limits, sharing, reset/verify, export and account
-deletion, then removes the account. It leaves a "Smoke 5" medicine on Meera in the JSON backend;
-delete `.data/antara.json` to reseed.
+`npm run smoke` starts its own production server on a free port with a temporary
+`ANTARA_DATA_DIR`, creates a throwaway account, verifies tenancy isolation, plan
+limits, sharing, reset/verify, export and account deletion, then stops the server
+and deletes the database. Your `.data` is never touched. Point `SMOKE_BASE` at an
+already-running deployment to smoke that instead — it will keep the test medicine
+on Meera, so reseed afterwards.
 
 CI runs `npm ci`, `npm test` and `npm run build` on every push.
 

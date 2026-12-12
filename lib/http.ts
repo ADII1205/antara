@@ -4,13 +4,23 @@ import { NextResponse } from 'next/server';
 // Request helpers shared by every API route.
 // ---------------------------------------------------------------------------
 
-/** Reject cross-site form posts. Same-origin fetches send Origin; curl does not. */
+/**
+ * Reject cross-site form posts. Same-origin fetches send Origin; curl does not.
+ *
+ * Compare against the Host header rather than `req.url`: behind a proxy (or
+ * when the server is reached by IP instead of hostname) Next can report a
+ * different origin in `req.url`, which made every in-browser POST fail with 403.
+ * `host` is what the client actually addressed, so it is the right anchor.
+ */
 export function crossSiteRequest(req: Request): boolean {
   const origin = req.headers.get('origin');
+  // Non-browser clients (curl, server-to-server) omit Origin. SameSite=Lax
+  // cookies already stop a cross-site POST from carrying a session.
   if (!origin) return false;
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
+  if (!host) return true;
   try {
-    const expected = new URL(req.url).origin;
-    return new URL(origin).origin !== expected;
+    return new URL(origin).host !== host;
   } catch {
     return true;
   }

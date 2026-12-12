@@ -1,13 +1,30 @@
-// End-to-end smoke test against a running server.
+// End-to-end smoke test.
 //
-//   npm run build && npm start        # in one terminal
-//   npm run smoke                     # in another
+//   npm run build
+//   npm run smoke
+//
+// It starts its own production server on a free port with a throwaway data
+// directory, so a run never touches the records you are developing against.
+// Set SMOKE_BASE to test an already-running deployment instead; that target
+// will keep the medicine this script adds to the demo record.
 //
 // It exercises real cookies, tenancy, entitlements, reset/verify, sharing and
 // deletion. It creates one throwaway account on the target server and deletes
 // it at the end.
 
-const BASE = process.env.SMOKE_BASE ?? 'http://127.0.0.1:3000';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EXTERNAL = process.env.SMOKE_BASE;
+let BASE = EXTERNAL ?? '';
+let server = null;
+let dataDir = null;
+
 const stamp = Date.now();
 const email = `smoke+${stamp}@example.com`;
 const firstPassword = 'SmokeTest-2026!';
@@ -54,6 +71,81 @@ async function signInDemo(account) {
   const res = await req('/api/auth/demo', { method: 'POST', body: { account } });
   check(`demo sign-in: ${account}`, res.status === 200 && !!res.cookie, `status ${res.status}`);
   return res.cookie;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+async function startServer() {
+  if (!fs.existsSync(path.join(ROOT, '.next'))) {
+    throw new Error('No build found. Run `npm run build` first.');
+  }
+
+  const port = await freePort();
+  BASE = `http://127.0.0.1:${port}`;
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'antara-smoke-'));
+
+  const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
+  const log = [];
+  server = spawn(process.execPath, [nextBin, 'start', '-p', String(port)], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      ANTARA_DATA_DIR: dataDir,
+      ANTARA_APP_URL: BASE,
+      ANTARA_SECRET: `smoke-${stamp}-${Math.random().toString(36).slice(2)}`,
+      ANTARA_INSECURE_COOKIE: '1',
+      ANTARA_DEV_MAILBOX: '1',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stdout.on('data', (chunk) => log.push(String(chunk)));
+  server.stderr.on('data', (chunk) => log.push(String(chunk)));
+
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null) break;
+    try {
+      if ((await fetch(`${BASE}/`)).ok) return;
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  throw new Error(`The smoke server did not start.\n${log.join('')}`);
+}
+
+async function stopServer() {
+  if (server && server.exitCode === null) {
+    await new Promise((resolve) => {
+      const finish = () => resolve();
+      server.once('exit', finish);
+      server.kill();
+      // Windows can leave the Next child running after the parent exits.
+      if (process.platform === 'win32') {
+        spawn('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' }).on(
+          'exit',
+          finish
+        );
+      }
+      setTimeout(finish, 5000).unref?.();
+    });
+  }
+  server = null;
+  if (dataDir) {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    dataDir = null;
+  }
 }
 
 async function main() {
@@ -299,7 +391,14 @@ async function main() {
   if (failures > 0) process.exitCode = 1;
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+(async () => {
+  try {
+    if (!EXTERNAL) await startServer();
+    await main();
+  } catch (err) {
+    console.error(err);
+    process.exitCode = 1;
+  } finally {
+    await stopServer();
+  }
+})();

@@ -29,6 +29,41 @@ type Options = {
   upgrade: (raw: unknown) => Db | null;
 };
 
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Write the whole document atomically: temp file, then rename.
+ *
+ * On Windows the rename can fail with EPERM/EBUSY/EACCES when OneDrive, an
+ * antivirus scanner or the search indexer has the destination open for a few
+ * milliseconds. Retrying beats losing the write, and an in-place copy is the
+ * last resort — a torn file is recoverable (it re-seeds), a missing write is
+ * not.
+ */
+async function writeAtomic(file: string, data: string): Promise<void> {
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  await fs.promises.writeFile(tmp, data, 'utf8');
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.promises.rename(tmp, file);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const retryable = code === 'EPERM' || code === 'EBUSY' || code === 'EACCES';
+      if (retryable && attempt < 4) {
+        await delay(20 * (attempt + 1));
+        continue;
+      }
+      if (!retryable) throw err;
+      await fs.promises.copyFile(tmp, file);
+      await fs.promises.unlink(tmp).catch(() => {});
+      return;
+    }
+  }
+}
+
 export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
   let db: Db | null = null;
   let warned = false;
@@ -38,13 +73,7 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
     if (!db) return;
     const snapshot = JSON.stringify(db, null, 2);
     writeChain = writeChain
-      .then(() => {
-        const dir = path.dirname(file);
-        fs.mkdirSync(dir, { recursive: true });
-        const tmp = `${file}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, snapshot, 'utf8');
-        fs.renameSync(tmp, file);
-      })
+      .then(() => writeAtomic(file, snapshot))
       .catch((err: unknown) => {
         if (!warned) {
           warned = true;

@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Repo } from '@/lib/repo';
+import { emptyDb } from '@/lib/repo';
+import { createJsonRepo } from '@/lib/repo-json';
 
 // The JSON backend reads ANTARA_DATA_DIR when its module loads, so set it
 // before the dynamic imports below.
@@ -100,8 +102,7 @@ describe('repository and tenancy', () => {
     expect(fresh?.medicines.some((m) => m.brand === 'Test Drug')).toBe(true);
   });
 
-  it('records audit rows and usage counters per tenant', async () => {
-    await repo.appendAudit({
+  it('records audit rows and usage counters per tenant', async () => {    await repo.appendAudit({
       id: 'aud_test',
       at: new Date().toISOString(),
       tenantId: 't_demo',
@@ -114,5 +115,40 @@ describe('repository and tenancy', () => {
     expect(await repo.bumpUsage('t_demo', 'guide', '2026-12-11')).toBe(1);
     expect(await repo.bumpUsage('t_demo', 'guide', '2026-12-11')).toBe(2);
     expect(await repo.getUsage('t_demo', 'guide', '2026-12-11')).toBe(2);
+  });
+
+  it('flushes writes to disk without leaving temp files behind', async () => {
+    // Exercise the JSON backend directly on a private directory. Going through
+    // the shared store meant this test depended on a temp directory created at
+    // module load, which Windows cleaning tools can remove mid-run.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antara-write-'));
+    const file = path.join(dir, 'db.json');
+    const local = createJsonRepo({ file, seed: emptyDb, upgrade: () => null });
+
+    await local.appendAudit({
+      id: 'aud_flush',
+      at: new Date().toISOString(),
+      tenantId: 't_test',
+      actorId: 'u_test',
+      action: 'test.flush',
+    });
+
+    // Writes are queued and atomic (temp file + rename), so the caller cannot
+    // read the file immediately after the mutation.
+    const deadline = Date.now() + 3000;
+    let raw = '';
+    while (Date.now() < deadline) {
+      try {
+        raw = fs.readFileSync(file, 'utf8');
+      } catch {
+        raw = '';
+      }
+      if (raw.includes('aud_flush')) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+
+    expect(JSON.parse(raw).audit[0].id).toBe('aud_flush');
+    expect(fs.readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

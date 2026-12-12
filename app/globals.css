@@ -3964,17 +3964,21 @@ h3 {
 
 /* ---------- page headers / stats ---------------------------------------- */
 
+/*
+ * Entrance is a lift only — never an opacity ramp. A keyframe that starts at
+ * opacity 0 hides the whole page whenever frames stop arriving (prerender,
+ * occluded tab, paused animations, screenshot services). Transform-only fails
+ * safe: the worst case is a 4px offset, never a blank page.
+ */
 .page {
-  animation: pageIn 0.25s ease both;
+  animation: pageIn 0.25s ease;
 }
 
 @keyframes pageIn {
   from {
-    opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(4px);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
@@ -4726,11 +4730,9 @@ h3 {
 @keyframes guideIn {
   from {
     transform: translateX(28px);
-    opacity: 0;
   }
   to {
     transform: none;
-    opacity: 1;
   }
 }
 
@@ -6095,5 +6097,18 @@ h3 {
 
   .auth-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- reduced motion ----------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

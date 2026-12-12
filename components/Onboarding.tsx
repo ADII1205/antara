@@ -305,7 +305,10 @@ export function Onboarding({
               <span className="chip chip-quiet">
                 {mode === 'clinic' ? 'Clinic queue' : mode === 'new' ? 'New record' : 'Demo record'}
               </span>
-              <span className="chip chip-quiet">demo data, resettable</span>
+              {/* Only the seeded fixtures are demo data; a record you just created starts empty. */}
+              <span className="chip chip-quiet">
+                {mode === 'new' ? 'starts empty' : 'demo data, resettable'}
+              </span>
             </div>
             {error && (
               <div className="auth-error" role="alert">
