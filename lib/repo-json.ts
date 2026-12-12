@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import path from 'node:path';
 import type { Db, Repo } from './repo';
 import type {
@@ -37,7 +37,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * On Windows the rename can fail with EPERM/EBUSY/EACCES when OneDrive, an
  * antivirus scanner or the search indexer has the destination open for a few
  * milliseconds. Retrying beats losing the write, and an in-place copy is the
- * last resort — a torn file is recoverable (it re-seeds), a missing write is
+ * last resort â€” a torn file is recoverable (it re-seeds), a missing write is
  * not.
  */
 async function writeAtomic(file: string, data: string): Promise<void> {
@@ -69,8 +69,8 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
   let warned = false;
   let writeChain: Promise<void> = Promise.resolve();
 
-  function persist(): void {
-    if (!db) return;
+  function persist(): Promise<void> {
+    if (!db) return Promise.resolve();
     const snapshot = JSON.stringify(db, null, 2);
     writeChain = writeChain
       .then(() => writeAtomic(file, snapshot))
@@ -83,8 +83,11 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
           );
         }
       });
+    return writeChain;
   }
 
+  // Seeding happens on the first read, which cannot wait for the disk without
+  // making every getter async. The write is queued; later mutations await it.
   function load(): Db {
     if (db) return db;
 
@@ -93,7 +96,7 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
       const upgraded = upgrade(raw);
       if (upgraded) {
         db = upgraded;
-        persist();
+        void persist();
         return db;
       }
     } catch {
@@ -101,15 +104,15 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
     }
 
     db = seed();
-    persist();
+    void persist();
     return db;
   }
 
-  function save<T>(rows: T[], row: T, key: (item: T) => string): void {
+  function save<T>(rows: T[], row: T, key: (item: T) => string): Promise<void> {
     const index = rows.findIndex((item) => key(item) === key(row));
     if (index === -1) rows.push(row);
     else rows[index] = row;
-    persist();
+    return persist();
   }
 
   return {
@@ -122,12 +125,12 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
       return load().tenants.find((t) => t.id === id) ?? null;
     },
     async saveTenant(tenant: Tenant) {
-      save(load().tenants, tenant, (t) => t.id);
+      await save(load().tenants, tenant, (t) => t.id);
     },
     async deleteTenant(id) {
       const d = load();
       d.tenants = d.tenants.filter((t) => t.id !== id);
-      persist();
+      await persist();
     },
 
     async listUsers(tenantId) {
@@ -142,7 +145,7 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
       return load().users.find((u) => u.email.toLowerCase() === target) ?? null;
     },
     async saveUser(user: User) {
-      save(load().users, user, (u) => u.id);
+      await save(load().users, user, (u) => u.id);
     },
     async deleteUser(id) {
       const d = load();
@@ -150,19 +153,19 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
       d.credentials = d.credentials.filter((c) => c.userId !== id);
       d.sessions = d.sessions.filter((s) => s.userId !== id);
       d.tokens = d.tokens.filter((t) => t.userId !== id);
-      persist();
+      await persist();
     },
 
     async getCredential(userId) {
       return load().credentials.find((c) => c.userId === userId) ?? null;
     },
     async saveCredential(credential: Credential) {
-      save(load().credentials, credential, (c) => c.userId);
+      await save(load().credentials, credential, (c) => c.userId);
     },
     async deleteCredential(userId) {
       const d = load();
       d.credentials = d.credentials.filter((c) => c.userId !== userId);
-      persist();
+      await persist();
     },
 
     async listPatients(tenantId) {
@@ -173,13 +176,13 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
       return load().patients.find((p) => p.id === id) ?? null;
     },
     async savePatient(patient: Patient) {
-      save(load().patients, patient, (p) => p.id);
+      await save(load().patients, patient, (p) => p.id);
     },
     async deletePatient(id) {
       const d = load();
       d.patients = d.patients.filter((p) => p.id !== id);
       d.shares = d.shares.filter((s) => s.patientId !== id);
-      persist();
+      await persist();
     },
 
     async getShareByHash(tokenHash) {
@@ -190,12 +193,12 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
       return tenantId ? shares.filter((s) => s.tenantId === tenantId) : shares;
     },
     async saveShare(share: ShareRecord) {
-      save(load().shares, share, (s) => s.tokenHash);
+      await save(load().shares, share, (s) => s.tokenHash);
     },
     async deleteSharesForPatient(patientId) {
       const d = load();
       d.shares = d.shares.filter((s) => s.patientId !== patientId);
-      persist();
+      await persist();
     },
 
     async getSessionByHash(tokenHash) {
@@ -207,38 +210,38 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
     async saveSession(session: Session) {
-      save(load().sessions, session, (s) => s.id);
+      await save(load().sessions, session, (s) => s.id);
     },
     async deleteSession(id) {
       const d = load();
       d.sessions = d.sessions.filter((s) => s.id !== id);
-      persist();
+      await persist();
     },
     async deleteSessionsForUser(userId) {
       const d = load();
       d.sessions = d.sessions.filter((s) => s.userId !== userId);
-      persist();
+      await persist();
     },
 
     async getTokenByHash(tokenHash) {
       return load().tokens.find((t) => t.tokenHash === tokenHash) ?? null;
     },
     async saveToken(token: AuthToken) {
-      save(load().tokens, token, (t) => t.tokenHash);
+      await save(load().tokens, token, (t) => t.tokenHash);
     },
     async deleteTokensForUser(userId, purpose) {
       const d = load();
       d.tokens = d.tokens.filter(
         (t) => t.userId !== userId || (purpose ? t.purpose !== purpose : false)
       );
-      persist();
+      await persist();
     },
 
     async appendAudit(entry: AuditEntry) {
       const d = load();
       d.audit.push(entry);
       if (d.audit.length > 5000) d.audit = d.audit.slice(-5000);
-      persist();
+      await persist();
     },
     async listAudit(tenantId, limit) {
       return load()
@@ -252,11 +255,11 @@ export function createJsonRepo({ file, seed, upgrade }: Options): Repo {
       const row = d.usage.find((u) => u.tenantId === tenantId && u.key === key && u.day === day);
       if (row) {
         row.count += 1;
-        persist();
+        await persist();
         return row.count;
       }
       d.usage.push({ tenantId, key, day, count: 1 });
-      persist();
+      await persist();
       return 1;
     },
     async getUsage(tenantId, key, day) {
