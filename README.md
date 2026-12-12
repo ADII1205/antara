@@ -108,7 +108,7 @@ records, no access to the demo data.
 | `app/pricing`, `app/privacy`, `app/terms` | Marketing, privacy notice and terms. |
 | `components/BillingPanel.tsx`, `SecurityPanel.tsx`, `PasswordForms.tsx` | Account UI. |
 | `scripts/smoke.mjs` | End-to-end smoke test; boots its own server on a throwaway database. |
-| `tests/` | 41 unit/integration tests (rules, auth, tenancy, plans, migration). |
+| `tests/` | 47 unit/integration tests (rules, auth, tenancy, plans, migration, HTTP guards). |
 
 ---
 
@@ -287,8 +287,8 @@ imaging  ──┘                            ├→ diet constraint solver
 - Stripe and Resend are optional; without them, billing and email run in clearly labelled demo modes.
 - The Postgres schema is created on boot. There is no migration tool yet; use backups before upgrades.
 - The v1 → v2 JSON migration is one-way.
-- `npm audit --omit=dev` reports a `postcss` advisory inherited from Next 15; the fix is a breaking
-  Next 16 upgrade.
+- `npm audit` reports **0 vulnerabilities** at this revision: `postcss` is pinned to a patched 8.5.x
+  via `overrides`, and Vitest is on 5.x. Next is held on 15.5.x (16 is a breaking upgrade).
 - Backups, a retention policy, a DPA and a clinical safety case are required before real patient data.
 
 ---
@@ -358,6 +358,9 @@ ANTARA_SECRET=…                  # openssl rand -base64 32
 `ANTARA_APP_URL=https://your-domain` keeps verification and reset links on the
 right host. Leave `ANTARA_SEED_DEMO` unset to keep the synthetic demo records,
 or set it to `0` for a private clinic instance.
+
+The public demo runs exactly this way on Vercel, with a free Neon Postgres
+provisioned through the Vercel Marketplace and connected to the project.
 
 Then check the deployment in one request:
 
