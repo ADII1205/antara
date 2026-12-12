@@ -344,6 +344,35 @@ See `.env.example`. The short version:
 | `STRIPE_PRICE_CARE`, `STRIPE_PRICE_CLINIC` | — | Stripe price ids |
 | `XRAY_SERVICE_URL` | — | Live imaging sidecar |
 
+### Deploying to Vercel
+
+Push to `main` and the Git integration builds it, but the app cannot serve
+accounts until three variables exist in **Production**:
+
+```bash
+DATABASE_URL=postgres://…        # Neon, Supabase or Vercel Postgres
+ANTARA_PGSSL=1                   # hosted providers require TLS
+ANTARA_SECRET=…                  # openssl rand -base64 32
+```
+
+`ANTARA_APP_URL=https://your-domain` keeps verification and reset links on the
+right host. Leave `ANTARA_SEED_DEMO` unset to keep the synthetic demo records,
+or set it to `0` for a private clinic instance.
+
+Then check the deployment in one request:
+
+```bash
+curl -s https://your-domain/api/health | jq
+# { "ok": true, "secretConfigured": true,
+#   "db": { "kind": "postgres", "reachable": true, "error": null },
+#   "billing": "demo", ... }
+```
+
+A blank 500 on `/login` almost always means `ANTARA_SECRET` is missing; the JSON
+backend cannot be used on Vercel because the filesystem is read-only outside
+`/tmp`.
+
+
 ---
 
 Built to be read, not just run. Everything clinical is in `lib/rules/rules.ts`, and every rule has a
